@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+extracted/
+nul
+frame.ppm
+tb_*
+!tb_*.v
