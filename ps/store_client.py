@@ -14,7 +14,7 @@ PYNQ it prints what it would do (dev mode).
 Usage:
   python3 store_client.py --base https://games.lissensp.be [--list] [--select N]
 """
-import argparse, json, sys, time, urllib.request, urllib.error
+import argparse, json, os, sys, time, urllib.request, urllib.error
 
 # AXI GPIO addresses as in the block design (update from Vivado address editor)
 GPIO1_ADDR = 0x4120_0000   # ch1: {phys_en, fire, start, sel[2:0]}
@@ -74,27 +74,25 @@ class PlControl:
             self._w32(self.m2, 0, (1 << 8) if show else 0)
 
 
-# ---------- QR generation (tiny, no deps) ----------
+# ---------- QR generation ----------
 def make_qr_bytes(text):
-    """Return 137-byte row-major MSB bitmap of a QR for `text`.
-    Tries `qrcode` package; falls back to a deterministic pseudo-pattern
-    (dev-mode placeholder — replace with segno/qrcode on the board)."""
+    """137-byte row-major MSB bitmap: 29x29 QR code + 2-module border = 33x33.
+    Uses vendored segno (ps/vendor). Falls back to a test pattern."""
     try:
-        import qrcode
-        img = qrcode.make(text, box_size=1, border=0)
-        w, h = img.size
-        out = []
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "vendor"))
+        import segno
+        qr = segno.make(text, error="l")          # v3 for <=53-char payloads
+        m = qr.matrix                              # 29x29 rows of booleans
+        # continuous bit packing, pos = y*33+x (matches qr_overlay.v)
+        out = bytearray(QR_NBYTES)
         for y in range(33):
-            for xb in range(5):              # 33 -> 5 bytes/row (pad)
-                b = 0
-                for k in range(8):
-                    x = xb*8 + k
-                    bit = x < w and y < h and img.getpixel((x, y)) == 0
-                    b = (b << 1) | (1 if bit else 0)
-                out.append(b)
-        return out[:QR_NBYTES]
+            for x in range(33):
+                on = (2 <= x < 31 and 2 <= y < 31) and m[y-2][x-2]
+                if on:
+                    pos = y * 33 + x
+                    out[pos >> 3] |= 1 << (7 - (pos & 7))
+        return list(out)
     except ImportError:
-        # placeholder pattern so the hardware path is testable without deps
         return [(0xA5 if (i // 5) % 2 else 0x5A) for i in range(QR_NBYTES)]
 
 
