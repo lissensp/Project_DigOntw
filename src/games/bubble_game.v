@@ -40,7 +40,7 @@ reg [3:0]  fsm;
 reg [6:0]  stack [0:N-1];
 reg [6:0]  sp;
 reg [7:0]  popped;
-reg [6:0]  cell;
+reg [6:0]  rcell;
 reg [1:0]  col;
 reg [3:0]  fx, fy;
 reg [3:0]  gi, gj;
@@ -98,9 +98,9 @@ always @(posedge iClk) begin
                     score <= score + popped*popped;    // n^2 like classic rules
                 gj <= 0;
             end else begin
-                cell = stack[sp-1];
-                fx   = cell % BW;
-                fy   = cell / BW;
+                rcell = stack[sp-1];
+                fx   = rcell % BW;
+                fy   = rcell / BW;
                 nidx = 0;
                 if (fx > 0    && board[fy*BW+fx-1]==col) begin
                     board[fy*BW+fx-1] <= EMPTY; stack[sp-1+nidx] <= fy*BW+fx-1; nidx = nidx+1; end
@@ -115,7 +115,7 @@ always @(posedge iClk) begin
             end
         end
         F_GRAV: begin                       // BH passes; each pass drops every
-            moved = 0;                      // bubble one cell when space below
+            moved = 0;                      // bubble one rcell when space below
             for (i = 0; i < N; i = i + 1)
                 if (board[i] != EMPTY && i+BW < N && board[i+BW] == EMPTY) begin
                     board[i+BW] <= board[i];
@@ -161,7 +161,7 @@ wire [4:0] px = iCountH[4:0], py = iCountV[4:0];
 wire bub = (px>=3 && px<=28) && (py>=3 && py<=28)
         && ((px-15)*(px-15) + (py-15)*(py-15) <= 180);   // circle mask
 wire cur = (bx==curx) && (by==cury)
-        && (px<3 || px>28 || py<3 || py>28);             // cursor = cell border
+        && (px<3 || px>28 || py<3 || py>28);             // cursor = rcell border
 
 always @(*) begin
     oRed = 0; oGreen = 0; oBlue = 0;

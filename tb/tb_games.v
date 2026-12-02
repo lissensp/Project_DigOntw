@@ -26,7 +26,9 @@ always #4 clk = ~clk;
 
 task press_start;
 begin
-    @(posedge clk); start = 1; @(posedge clk); start = 0;
+    start = 1;
+    repeat (500_000) @(posedge clk);   // >75k pix-clks to pass debounce
+    start = 0;
 end
 endtask
 
