@@ -16,9 +16,13 @@ Usage:
 """
 import argparse, json, os, sys, time, urllib.request, urllib.error
 
-# AXI GPIO addresses as in the block design (update from Vivado address editor)
-GPIO1_ADDR = 0x4120_0000   # ch1: {phys_en, fire, start, sel[2:0]}
-GPIO2_ADDR = 0x4121_0000   # ch2: {show, we, addr, data}
+# AXI GPIO base address — assigned by Vivado's Address Editor
+# (Window > Address Editor, or the generated .hwh / xparameters.h).
+# One peripheral, one base: ch1 data @+0x00, ch2 data @+0x08.
+# First axi_gpio in a design typically lands at 0x4120_0000.
+GPIO_BASE  = 0x4120_0000
+GPIO1_OFF  = 0x00          # {phys_en, fire, start, sel[2:0]}
+GPIO2_OFF  = 0x08          # {show, we, addr, data}
 QR_NBYTES  = 137
 
 
@@ -32,12 +36,9 @@ class PlControl:
             try:
                 import mmap, os
                 self.fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
-                self.m1 = mmap.mmap(self.fd, 0x1000, mmap.MAP_SHARED,
+                self.mm = mmap.mmap(self.fd, 0x1000, mmap.MAP_SHARED,
                                     mmap.PROT_READ | mmap.PROT_WRITE,
-                                    offset=GPIO1_ADDR)
-                self.m2 = mmap.mmap(self.fd, 0x1000, mmap.MAP_SHARED,
-                                    mmap.PROT_READ | mmap.PROT_WRITE,
-                                    offset=GPIO2_ADDR)
+                                    offset=GPIO_BASE)
             except OSError:
                 self.dry = True
 
@@ -48,30 +49,31 @@ class PlControl:
         """Set game select (0-5). bit5 keeps physical button control."""
         v = (0x20 if phys_en else 0) | (sel & 7)
         if self.dry: print(f"[dry] iSel={sel} phys={phys_en}")
-        else: self._w32(self.m1, 0, v)
+        else: self._w32(self.mm, GPIO1_OFF, v)
 
     def press(self, start=False, fire=False):
         """Pulse start/fire high then low via GPIO (independent of sel bits)."""
         cur = self._sel_cache if hasattr(self, "_sel_cache") else 0
         v = cur | (0x08 if start else 0) | (0x10 if fire else 0)
-        if not self.dry: self._w32(self.m1, 0, v)
+        if not self.dry: self._w32(self.mm, GPIO1_OFF, v)
         time.sleep(0.05)
-        if not self.dry: self._w32(self.m1, 0, cur)
+        if not self.dry: self._w32(self.mm, GPIO1_OFF, cur)
 
     def upload_qr(self, bits, show=True):
         """bits: list of 137 bytes (QR bitmap, row-major, MSB-first)."""
         for addr, byte in enumerate(bits[:QR_NBYTES]):
-            v = (byte << 10) | (1 << 7) | (addr & 0x7F)
+            # word layout (matches top_store.v): byte@[7:0] addr@[14:8] we@15
+            v = (byte & 0xFF) | ((addr & 0x7F) << 8) | (1 << 15)
             if self.dry:
                 if addr == 0: print("[dry] uploading QR bitmap ...")
             else:
-                self._w32(self.m2, 0, v)
+                self._w32(self.mm, GPIO2_OFF, v)
         self.show_qr(show)
 
     def show_qr(self, show=True):
         if self.dry: print(f"[dry] QR overlay {'shown' if show else 'hidden'}")
         else:
-            self._w32(self.m2, 0, (1 << 8) if show else 0)
+            self._w32(self.mm, GPIO2_OFF, (1 << 16) if show else 0)
 
 
 # ---------- QR generation ----------

@@ -38,8 +38,14 @@ bitstream as a PYNQ overlay.
 
 ## GPIO map
 
-`gpio1` (ch1): `[2:0]` iSel, `[3]` start, `[4]` fire, `[5]` physical-buttons enable
-`gpio2` (ch2): `[7:0]` QR data, `[14:8]` byte addr, `[15]` write strobe, `[16]` show
+One dual-channel `axi_gpio` peripheral at `GPIO_BASE` (Vivado Address Editor
+assigns it — first axi_gpio typically lands at `0x4120_0000`; confirm in
+Window > Address Editor, the generated `.hwh`, or `xparameters.h`).
+
+| Register | Offset | Bits |
+|---|---|---|
+| ch1 data | +0x00 | `[2:0]` iSel, `[3]` start, `[4]` fire, `[5]` physical-buttons enable |
+| ch2 data | +0x08 | `[7:0]` QR data byte, `[14:8]` byte addr, `[15]` write strobe, `[16]` show |
 
 ## Build & run
 
