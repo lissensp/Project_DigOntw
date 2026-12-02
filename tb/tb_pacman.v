@@ -31,19 +31,23 @@ initial begin
     repeat (10) @(posedge clk);
     rst = 0;
     repeat (10) @(posedge clk);
-    start = 1; @(posedge clk); start = 0;   // press start
-    btn = 4'b0001;                          // request right
-    // run long enough for several moves (~2^21 * ~8 pix-clks each)
-    repeat (400_000) @(posedge clk);
+    start = 1;                              // hold start through debounce
+    repeat (500_000) @(posedge clk);        // >75k pix-clks to pass debounce
+    start = 0;
+    btn = 4'b0001;                          // request right (level input)
+    // run long enough for several moves (~2^21 pix-clks per step)
+    repeat (20_000_000) @(posedge clk);
     $display("inGame=%b led=%b", dut.logic_inst.oInGame, led);
     $display("pac pos = (%0d,%0d) score=%0d pellets=%0d",
              dut.logic_inst.oPacX, dut.logic_inst.oPacY,
              dut.logic_inst.oScore, dut.map_inst.oPelletCount);
-    if (dut.logic_inst.oPacX !== 14 || dut.logic_inst.oPacY !== 23)
+    if (!dut.logic_inst.oInGame)
+        $display("FAIL: game never started");
+    else if (dut.logic_inst.oPacX !== 14 || dut.logic_inst.oPacY !== 23)
         $display("PASS: pac moved");
     else
         $display("FAIL: pac did not move");
-    if (dut.map_inst.oPelletCount < 380)
+    if (dut.logic_inst.oInGame && dut.map_inst.oPelletCount < 380)
         $display("PASS: pellets eaten");
     else
         $display("FAIL: no pellets eaten");

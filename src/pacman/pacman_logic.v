@@ -41,6 +41,7 @@ localparam S_IDLE = 2'd0, S_PLAY = 2'd1, S_WIN = 2'd2, S_LOSE = 2'd3;
 localparam D_LEFT = 2'd0, D_DOWN = 2'd1, D_RIGHT = 2'd2, D_UP = 2'd3;
 
 reg [1:0] rState;
+reg       rSeenPellets;   // pellets loaded before we allow the win check
 reg [1:0] rDir, rDirWant;
 reg [1:0] rG0Dir, rG1Dir;
 reg [MOVE_DIV-1:0] rDiv;
@@ -170,6 +171,7 @@ always @(posedge iClk) begin
                     rState  <= S_PLAY;
                     oInGame <= 1;
                     oScore  <= 0;
+                    rSeenPellets <= 0;
                     oPacX <= 14; oPacY <= 23;
                     oG0X <= 13; oG0Y <= 11; oG1X <= 14; oG1Y <= 11;
                     rDir <= D_LEFT; rDirWant <= D_LEFT;
@@ -214,9 +216,10 @@ always @(posedge iClk) begin
 
                     oScore <= oScore + 1;
                 end
+                if (iPelletCount != 0) rSeenPellets <= 1;
                 if (ghost_hit) begin
                     rState <= S_LOSE; oInGame <= 0; oLose <= 1;
-                end else if (iPelletCount == 0 && iPelletCount != 10'h3FF) begin
+                end else if (rSeenPellets && iPelletCount == 0) begin
                     rState <= S_WIN; oInGame <= 0; oWin <= 1;
                 end
             end
