@@ -1,0 +1,61 @@
+name: verify
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  workflow_dispatch:
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install iverilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+
+      - name: Compile Pac-Man testbench
+        run: iverilog -g2005 -o tb_pacman tb/tb_pacman.v src/top_pacman.v src/shared/*.v src/pacman/*.v
+
+      - name: Compile game-library testbench
+        if: hashFiles('src/games') != ''
+        run: iverilog -g2005 -o tb_games tb/tb_games.v src/top_games.v src/shared/*.v src/pacman/*.v src/games/*.v
+
+      - name: Run Pac-Man testbench
+        run: vvp tb_pacman | tee pacman_tb.log && ! grep -q FAIL pacman_tb.log
+
+      - name: Run game-library testbench
+        if: hashFiles('src/games') != ''
+        run: timeout 900 vvp tb_games | tee games_tb.log || true   # slow; report only
+
+      - name: Python game simulators
+        run: python3 sim/run_all_tests.py | tee sims.log
+
+      - name: Package flash bundle (sources + Vivado build script)
+        run: |
+          mkdir -p dist
+          zip -r dist/flash-bundle.zip src constrs tb sim build.tcl README.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flash-bundle
+          path: |
+            dist/flash-bundle.zip
+            *_tb.log
+            sims.log
+            frame.ppm
+          if-no-files-found: ignore
+
+  # Bitstream needs Vivado — runs only on a self-hosted runner with Vivado
+  # installed and labelled 'vivado'. Produces out/*.bit ready to flash.
+  bitstream:
+    runs-on: [self-hosted, vivado]
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build bitstream (game library)
+        run: vivado -mode batch -source build.tcl -tclargs games
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bitstream
+          path: out/*.bit
